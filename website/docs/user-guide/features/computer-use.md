@@ -81,14 +81,12 @@ This asks PM to prepare the pinned `cua-driver` package (verified against
 `pm/lock.json`) — it does not run the upstream installer. Use
 `hermes computer-use status` to verify the install.
 
-Already have cua-driver? Hermes reuses it when it supports the 0.20 runtime
-contract. During setup, toolset enablement, `hermes update`, and the first
-`computer_use` call of a session, Hermes checks the local version and
-manifest. It repairs an old or incomplete standard installation through
-PM (at most once per session at runtime). A binary
-selected with `HERMES_CUA_DRIVER_CMD` stays
-under your control, so Hermes reports the incompatibility and leaves it
-unchanged.
+Hermes selects the PM-managed binary by default. During setup, toolset
+enablement, `hermes update`, and the first `computer_use` call of a session,
+Hermes checks the runtime contract. It repairs an incomplete PM installation
+through PM (at most once per session at runtime). A binary selected with
+`HERMES_CUA_DRIVER_CMD` stays under your control, so Hermes reports any
+incompatibility and leaves it unchanged.
 
 If you install Cua Driver first, `cua-driver skills install` installs Cua's
 skill pack under `~/.cua-driver/skills/cua-driver`. Hermes autodetection is a
@@ -209,7 +207,7 @@ $ hermes computer-use doctor
 
 - **Exit code 0** when overall is `ok` — everything's wired up.
 - **Exit code 1** when `degraded` or `failed` — at least one check failed; the hint on each failure tells you what to fix.
-- **Exit code 2** when the cua-driver binary itself isn't reachable.
+- **Exit code 2** when Hermes cannot run the diagnostic, including when the binary is unreachable or the MCP handshake fails.
 
 Useful flags:
 
@@ -222,6 +220,15 @@ The check matrix is platform-aware: `bundle_identity` / `tcc_*` are
 `skip` on Windows + Linux because those concepts don't apply.
 `ax_capability` checks AX on macOS, UIA on Windows, AT-SPI on Linux —
 each with the right diagnostic hint when it can't reach.
+
+On macOS, a separately installed CuaDriver app can leave an older daemon
+running. If Doctor reports an incompatible daemon output schema, compare
+the binary shown by `hermes computer-use status` with the running daemon's
+executable. Once idle, stop that daemon with its own `cua-driver stop` and
+launch the signed app that matches the proxy. `hermes computer-use install`
+registers the PM-selected bundle. If you also keep a separate app install,
+keep its version in sync before using it with Hermes. Rerun Doctor to verify
+the daemon identity, MCP handshake, and permission grants.
 
 On Linux, where the daemon is a hand-written systemd user unit or XDG
 autostart entry rather than a managed autostart, doctor also reads those

@@ -107,3 +107,39 @@ def test_a_rewritten_token_file_takes_effect_on_restart(gated, monkeypatch, tmp_
     assert gated.browser().get("/api/auth/me", headers=_bearer(DEPLOYMENT_TOKEN)).status_code == 200
     _refused(gated.browser().get("/api/auth/me", headers=_bearer(rotated)))
     assert _gateway_socket_with(gated, rotated) == 4401
+
+
+@pytest.mark.platforms("posix")
+def test_local_api_token_is_opt_in_and_only_for_loopback_http(gated, monkeypatch, tmp_path):
+    from gateway.webapp_listener import load_local_api_token
+    from starlette.testclient import TestClient
+
+    app = gated.server.app
+    monkeypatch.setattr(app.state, "bound_host", "127.0.0.1")
+    monkeypatch.setattr(app.state, "auth_required", False)
+    peer = ("127.0.0.1", 32000)
+
+    async def with_socket_peer(scope, receive, send):
+        scope["hermes.gateway_socket_peer"] = peer
+        await app(scope, receive, send)
+
+    client = TestClient(with_socket_peer, base_url="http://127.0.0.1:9120")
+    path = "/api/config"
+    local_token = "m" * 43
+    headers = _bearer(local_token)
+    assert client.get(path, headers=headers).status_code == 401
+    secret = tmp_path / "local-api-token"
+    secret.write_text(local_token + "\n")
+    monkeypatch.setenv("HERMES_WEBAPP_LOCAL_API_TOKEN_FILE", str(secret))
+    secret.chmod(0o644)
+    assert load_local_api_token() is None
+    secret.chmod(0o600)
+    token = load_local_api_token()
+    assert token == local_token.encode("ascii")
+    monkeypatch.setattr(app.state, "local_api_token", token, raising=False)
+    assert client.get(path, headers=headers).status_code == 200
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={**headers, "Origin": "http://127.0.0.1:9120"}).status_code == 401
+    assert client.post("/api/webapp/socket-ticket?socket=host-terminal", headers=headers).status_code == 401
+    peer = ("192.0.2.1", 32000)
+    assert client.get(path, headers=headers).status_code == 401
