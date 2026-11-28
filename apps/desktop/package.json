@@ -130,7 +130,7 @@
     "emojibase-data": "16.0.3",
     "fflate": "0.8.3",
     "frimousse": "0.4.0",
-    "get-windows": "9.3.0",
+    "get-windows": "10.0.0",
     "hast-util-from-html-isomorphic": "2.0.0",
     "hast-util-to-text": "4.0.2",
     "https-proxy-agent": "7.0.6",
@@ -171,7 +171,7 @@
   },
   "devDependencies": {
     "@babel/core": "8.0.7",
-    "@electron/asar": "4.1.1",
+    "@electron/asar": "4.3.2",
     "@electron/osx-sign": "2.4.0",
     "@electron/rebuild": "4.2.1",
     "@playwright/test": "1.65.0",
