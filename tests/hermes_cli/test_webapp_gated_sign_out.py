@@ -12,6 +12,7 @@ it opens) stays signed in. The standalone dashboard has no
 browser credential and keeps its logins as on main.
 """
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -48,6 +49,13 @@ def gated(tmp_path, monkeypatch):
     clear_providers()
     register_provider(BasicAuthProvider(username=USER, password_hash=hash_password(PASSWORD), secret=b"k" * 32))
     register_provider(StubAuthProvider())
+
+    # Exercise the real upgrade gate without bootstrapping an agent after it accepts the client.
+    async def idle_chat(ws, *, auth_identity, operator, subprotocol):
+        await ws.accept(subprotocol=subprotocol)
+        await ws.receive()
+
+    monkeypatch.setitem(sys.modules, "tui_gateway.ws", SimpleNamespace(handle_ws=idle_chat))
     webapp.browser = lambda: TestClient(webapp.server.app, base_url=WEBAPP)
     try:
         yield webapp

@@ -1390,6 +1390,8 @@ Lines without a parseable timestamp are included when `--since` is active (they 
 
 Hermes uses Python's `RotatingFileHandler`. Old logs are rotated automatically — look for `agent.log.1`, `agent.log.2`, etc. The `hermes logs list` subcommand shows all log files including rotated ones.
 
+On macOS, set `logging.rotate_launchd_streams: true` in `config.yaml` to give the gateway supervisor its own rolling child output files. Apply the new launchd definition with `hermes gateway restart` during a maintenance window. The supervisor captures child stdout in `gateway.stdout.log` and child stderr in `gateway.error.log`. It rotates each at 5 MiB and keeps three previous files. Normal structured gateway messages remain in `gateway.log`, and launchd bootstrap diagnostics go to `gateway.launchd.log`. This setting defaults to off.
+
 
 ## `hermes prompt-size`
 

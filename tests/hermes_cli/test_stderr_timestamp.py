@@ -106,6 +106,85 @@ def test_wrapper_timestamps_child_stdout_into_its_own_stdout(tmp_path):
     assert re.fullmatch(f"{timestamp} stderr line", error_log.read_text(encoding="utf-8").strip())
 
 
+@pytest.mark.platforms("posix")
+def test_wrapper_rotates_owned_streams_without_restarting_child(tmp_path):
+    out, err = tmp_path / "out.log", tmp_path / "err.log"
+    child = (
+        "import sys\n"
+        "for i in range(100):\n"
+        " print(f'out {i:03} ' + 'x'*60000)\n"
+        " print(f'err {i:03} ' + 'x'*60000, file=sys.stderr)\n"
+        "sys.exit(75)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "hermes_cli.stderr_timestamp", "--rotate",
+         "--stdout-log", str(out), "--error-log", str(err), "--", sys.executable, "-c", child],
+        capture_output=True, check=False, timeout=20,
+    )
+    assert (result.returncode, result.stdout, result.stderr) == (75, b"", b"")
+    for path, label in ((out, "out"), (err, "err")):
+        previous = path.with_suffix(".log.1")
+        combined = previous.read_text() + path.read_text()
+        assert [int(i) for i in re.findall(rf"{label} (\d+)", combined)] == list(range(100))
+        assert max(previous.stat().st_size, path.stat().st_size) <= 5 * 1024 * 1024
+
+
+@pytest.mark.platforms("posix")
+def test_unwritable_rolling_stream_still_drains_child_pipe(tmp_path):
+    out, err = tmp_path / "out.log", tmp_path / "err.log"
+    err.mkdir()  # An existing directory cannot accept log appends.
+    child = (
+        "import sys\n"
+        "for _ in range(100): print('x'*60000, file=sys.stderr)\n"
+        "print('completed')\n"
+        "sys.exit(23)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "hermes_cli.stderr_timestamp", "--rotate",
+         "--stdout-log", str(out), "--error-log", str(err), "--", sys.executable, "-c", child],
+        capture_output=True, check=False, timeout=20,
+    )
+    assert result.returncode == 23
+    assert not result.stdout and result.stderr.count(b"could not write err.log") == 1
+    assert b"completed" in out.read_bytes()
+    assert err.is_dir()
+
+
+@pytest.mark.platforms("posix")
+def test_rolling_sink_retains_three_backups_by_encoded_size(tmp_path):
+    path = tmp_path / "test.log"
+    records = [f"{i}: " + "🌱" * 10 + "\n" for i in range(10)]
+    with stderr_timestamp.RollingTextLog(path, max_bytes=50) as log:
+        for record in records:
+            assert log.write(record) == len(record)
+    generations = [path.with_suffix(f".log.{index}") for index in (3, 2, 1)] + [path]
+    assert [p.read_text(encoding="utf-8") for p in generations] == records[-4:]
+    assert len(list(tmp_path.glob("test.log*"))) == 4
+
+
+@pytest.mark.platforms("posix")
+def test_rolling_sink_does_not_lose_concurrent_appends_during_rollover(tmp_path):
+    path = tmp_path / "test.log"
+    child = (
+        "import sys; from pathlib import Path; from hermes_cli.stderr_timestamp import RollingTextLog\n"
+        "with RollingTextLog(Path(sys.argv[1]), max_bytes=4096) as log:\n"
+        " for i in range(20): log.write(f'{sys.argv[2]}:{i:02d} ' + 'x'*140 + '\\n')\n"
+    )
+    writers = [subprocess.Popen([sys.executable, "-c", child, str(path), str(i)]) for i in range(3)]
+    try:
+        for writer in writers:
+            assert writer.wait(timeout=10) == 0
+    finally:
+        for writer in writers:
+            if writer.poll() is None:
+                writer.kill()
+                writer.wait(timeout=10)
+    files = list(tmp_path.glob("test.log*"))
+    assert 1 < len(files) <= 4
+    records = [line.split()[0] for file in files for line in file.read_text().splitlines()]
+    assert sorted(records) == [f"{writer}:{i:02d}" for writer in range(3) for i in range(20)]
+
+
 def test_prepare_upgrades_stale_gateway_argv_under_launchd():
     upgraded = stderr_timestamp._prepare_child_command(
         _STALE_GATEWAY_ARGV, _LAUNCHD_ENV
@@ -300,7 +379,8 @@ def test_main_maps_gateway_ex_config_to_clean_stop(tmp_path):
 
 
 @pytest.mark.platforms("posix")  # POSIX signals
-def test_wrapper_forwards_sigusr1_restart_request_to_child(tmp_path):
+@pytest.mark.parametrize("rotate", [False, True])
+def test_wrapper_forwards_sigusr1_restart_request_to_child(tmp_path, rotate):
     """Regression for #101426: launchd owns the wrapper's PID, so ``hermes update`` sends its
     drain-aware SIGUSR1 to the wrapper. It must reach the gateway child and the wrapper must
     report the child's planned exit code — not die of the signal itself (which makes launchd
@@ -315,7 +395,8 @@ def test_wrapper_forwards_sigusr1_restart_request_to_child(tmp_path):
         "sys.exit(1)\n"
     )
     wrapper = subprocess.Popen(
-        [sys.executable, "-m", "hermes_cli.stderr_timestamp", "--error-log", str(log_path), "--",
+        [sys.executable, "-m", "hermes_cli.stderr_timestamp", "--error-log", str(log_path),
+         *(["--rotate", "--stdout-log", str(tmp_path / "stdout.log")] if rotate else []), "--",
          sys.executable, "-c", child],
         stderr=subprocess.DEVNULL,
         start_new_session=True,

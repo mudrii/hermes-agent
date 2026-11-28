@@ -805,6 +805,19 @@ The address stays the same, and so do the sign-in providers, but clients notice 
   next new chat shows an error. Reload the page: it opens the gateway's Webapp (then sign in, or on loopback open it
   with `hermes webapp` as above).
 
+#### Local Workspace integration
+
+For a trusted service running as the same user on macOS or Linux, provision a separate credential for the private
+gateway Webapp. Generate a value with `secrets.token_urlsafe(32)`, store it in an owner-only regular file (mode
+`0600`), and set `HERMES_WEBAPP_LOCAL_API_TOKEN_FILE` to its absolute path in the gateway's `.env`. Configure the
+service to read the same file and send the value in `Authorization: Bearer` to the loopback Webapp URL. In Hermes
+Workspace, use `HERMES_DASHBOARD_URL` and `HERMES_DASHBOARD_TOKEN_FILE`.
+
+This is a management credential for the supported Workspace API families, including sessions, profiles, configuration,
+and cron. Store it outside the web root and restart both services after rotating it. The private browser launch and
+native app ticket flows continue to use their own credentials. Before retiring a standalone dashboard, verify that
+Workspace can authenticate and use its dashboard features through the gateway Webapp.
+
 ## `/reload` Slash Command
 
 The dashboard PR also adds a `/reload` slash command to the interactive CLI. After changing API keys via the web dashboard (or by editing `.env` directly), use `/reload` in an active CLI session to pick up the changes without restarting:

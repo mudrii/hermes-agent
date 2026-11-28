@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from typing import List, Tuple
-from hermes_cli.stderr_timestamp import stamp_line, timestamp
+from hermes_cli.stderr_timestamp import RollingTextLog, stamp_line, timestamp
 from tools.mcp.models import _env_ref_name, _prepend_path
 import json
 import logging
@@ -769,9 +769,10 @@ _mcp_stderr_log_lock = threading.Lock()
 
 
 def _get_mcp_stderr_log() -> Any:
-    """Shared append-mode handle for MCP subprocess stderr, cached until shutdown PER PROFILE HOME (a
-    multiplexed gateway's secondary profile must log under ITS ``logs/``, not the launch profile's). Must
-    expose a real fd (asyncio wires the child's stderr to it); falls back to ``/dev/null``, then real stderr."""
+    """Profile-local output sink for the MCP stderr tee, cached until shutdown PER PROFILE HOME (a
+    multiplexed gateway's secondary profile must log under ITS ``logs/``, not the launch profile's). The
+    child writes to the tee's pipe, so on POSIX the sink can rotate the file without interrupting the
+    child. On failure fall back to ``/dev/null``, then real stderr."""
     from hermes_constants import get_hermes_home, hermes_home_key, mkdir_under_hermes_home
     home_key = hermes_home_key()
     with _mcp_stderr_log_lock:
@@ -780,8 +781,12 @@ def _get_mcp_stderr_log() -> Any:
             try:
                 log_dir = get_hermes_home() / "logs"
                 mkdir_under_hermes_home(log_dir)
-                fh = open(log_dir / "mcp-stderr.log", "a", encoding="utf-8", errors="replace", buffering=1)
-                fh.fileno()
+                path = log_dir / "mcp-stderr.log"
+                if os.name == "posix":
+                    fh = RollingTextLog(path)
+                else:
+                    fh = open(path, "a", encoding="utf-8", errors="replace", buffering=1)
+                    fh.fileno()
             except Exception as exc:  # pragma: no cover — best-effort fallback
                 logger.debug("Failed to open MCP stderr log, using devnull: %s", exc)
                 try:

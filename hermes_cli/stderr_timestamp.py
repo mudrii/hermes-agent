@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -43,18 +45,93 @@ def _write_timestamped_line(log_file: TextIO, line: str) -> None:
     log_file.flush()
 
 
-def _open_log(log_path: Path) -> TextIO:
+class RollingTextLog(io.TextIOBase):
+    """Append text under a stable POSIX lock, keeping three previous generations."""
+
+    def __init__(self, path: Path, *, max_bytes: int = 5 * 1024 * 1024) -> None:
+        self.name = str(path)
+        self._path = path
+        self._lock_path = path.with_name(f".{path.name}.lock")
+        self._max_bytes = max_bytes
+
+    def _open_append(self, path: Path) -> BinaryIO:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        return os.fdopen(fd, "ab")
+
+    def write(self, text: str) -> int:
+        import fcntl
+
+        if self.closed:
+            raise ValueError("I/O operation on closed log")
+        payload = text.encode("utf-8", errors="replace")
+        if not payload:
+            return 0
+        with self._open_append(self._lock_path) as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                info = self._path.lstat()
+            except FileNotFoundError:
+                info = None
+            if info is not None:
+                if not stat.S_ISREG(info.st_mode):
+                    raise OSError(f"Log path is not a regular file: {self.name}")
+                if info.st_size and info.st_size + len(payload) > self._max_bytes:
+                    for index in (2, 1, 0):
+                        source = self._path.with_name(f"{self._path.name}.{index}") if index else self._path
+                        dest = self._path.with_name(f"{self._path.name}.{index + 1}")
+                        try:
+                            source.replace(dest)
+                        except FileNotFoundError:
+                            continue
+            # Each write owns a fresh descriptor. No other process can reopen
+            # the file until this payload is flushed and the descriptor shuts.
+            with self._open_append(self._path) as output:
+                output.write(payload)
+        return len(text)
+
+
+def _open_log(log_path: Path, *, rotate: bool = False) -> TextIO:
+    if rotate:
+        return RollingTextLog(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path.open("a", encoding="utf-8", buffering=1)
 
 
-def _copy_stderr_with_timestamps(stderr: BinaryIO, log_path: Path) -> None:
-    with _open_log(log_path) as log_file:
-        for raw_line in iter(stderr.readline, b""):
-            _write_timestamped_line(log_file, raw_line.decode("utf-8", errors="replace"))
+def _report_log_failure(log_path: Path, exc: OSError) -> None:
+    # In supervised rotation this goes to launchd's bootstrap stream, which
+    # is distinct from both rolling destinations. Never stop reading the pipe.
+    try:
+        print(f"Hermes could not write {log_path.name} ({exc.strerror or type(exc).__name__}); "
+              "continuing to drain the child stream.", file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
 
 
-def _copy_stdout_with_timestamps(stdout: BinaryIO) -> None:
+def _copy_to_log(source: BinaryIO, log_path: Path, *, rotate: bool = False) -> None:
+    needs_directory = rotate
+    reported = False
+    with _open_log(log_path, rotate=rotate) as log_file:
+        for raw_line in iter(source.readline, b""):
+            try:
+                if needs_directory:
+                    log_path.parent.mkdir(parents=True, exist_ok=True)
+                    needs_directory = False
+                _write_timestamped_line(log_file, raw_line.decode("utf-8", errors="replace"))
+            except OSError as exc:
+                if not rotate:
+                    raise
+                needs_directory = isinstance(exc, FileNotFoundError)
+                if not reported:
+                    _report_log_failure(log_path, exc)
+                    reported = True
+
+
+def _copy_stdout_with_timestamps(
+    stdout: BinaryIO, log_path: Path | None = None, *, rotate: bool = False,
+) -> None:
+    if log_path is not None:
+        _copy_to_log(stdout, log_path, rotate=rotate)
+        return
     # fd 1 is the caller's target (launchd appends it to gateway.log, the logging handler's
     # file), so lines keep their destination and gain the stamp `hermes logs --since` needs.
     with open(1, "w", encoding="utf-8", buffering=1, closefd=False) as out:
@@ -156,15 +233,21 @@ def _child_returncode_for_supervisor(command: Sequence[str], returncode: int) ->
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run a command, timestamp each stderr line into a log file and each stdout line to stdout."
+        description="Run a command and route each timestamped stdout and stderr line."
     )
     parser.add_argument("--error-log", required=True, type=Path)
+    parser.add_argument("--stdout-log", type=Path, help="Own the child stdout log instead of inheriting fd 1")
+    parser.add_argument("--rotate", action="store_true", help="Rotate owned logs at 5 MiB and keep three backups (POSIX)")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if args.command and args.command[0] == "--":
         args.command = args.command[1:]
     if not args.command:
         parser.error("missing command after --")
+    if args.rotate and os.name != "posix":
+        parser.error("--rotate requires POSIX file locking")
+    if args.stdout_log is not None and args.stdout_log.resolve() == args.error_log.resolve():
+        parser.error("--stdout-log and --error-log must be different files")
     return args
 
 
@@ -180,16 +263,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             env={**os.environ, **_child_launchd_label_env()},
         )
     except OSError as exc:
-        with _open_log(log_path) as log_file:
-            _write_timestamped_line(log_file, f"failed to start stderr-timestamped command: {exc}")
+        try:
+            if args.rotate:
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+            with _open_log(log_path, rotate=args.rotate) as log_file:
+                _write_timestamped_line(log_file, f"failed to start stderr-timestamped command: {exc}")
+        except OSError as log_exc:
+            if not args.rotate:
+                raise
+            _report_log_failure(log_path, log_exc)
         return 127
 
     assert proc.stdout is not None and proc.stderr is not None
-    stdout_pump = threading.Thread(target=_copy_stdout_with_timestamps, args=(proc.stdout,), daemon=True)
+    stdout_pump = threading.Thread(  # health: allow HX012 -- boot wrapper writes explicit paths without profile scope
+        target=_copy_stdout_with_timestamps, args=(proc.stdout, args.stdout_log),
+        kwargs={"rotate": args.rotate}, daemon=True,
+    )
     stdout_pump.start()
     previous_handlers = _install_signal_forwarders(proc)
     try:
-        _copy_stderr_with_timestamps(proc.stderr, log_path)
+        _copy_to_log(proc.stderr, log_path, rotate=args.rotate)
         # Keep forwarding until the child has actually exited: a signal that lands between
         # its stderr EOF and wait() would otherwise kill the wrapper with the default action.
         returncode = proc.wait()
