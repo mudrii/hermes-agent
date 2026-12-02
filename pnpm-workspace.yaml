@@ -38,9 +38,12 @@ minimumReleaseAgeExclude:
   - cross-spawn@7.1.2  # GHSA-ghv9-86vm-4v8m (critical) + GHSA-m6qr-m48x-3xhh fixed in 7.1.0, GHSA-w3gc-668g-rf8f in 7.1.1; 7.1.2 fixes 7.1.0's Windows batch-file regression
   - dompurify@3.5.0  # GHSA-hrxw-jjj6-2g2j (high, SAFE_FOR_TEMPLATES bypass); no 3.4.x fix will ship
   - tar@7.5.24  # GHSA-ph3c-p786-j4rp (high, non-finite PAX size); the other tar advisories need 8.x
+  - minimatch@11.0.10  # GHSA-c859-jr93-m5j4 (moderate) fixed in 11.0.8, GHSA-3924-r96c-gp9w (low) in 11.0.10; build-time only (app-builder-lib, @electron/asar)
 
 overrides:
   '@electron/osx-sign>isbinaryfile': 5.0.7
+  'app-builder-lib@27.0.0-alpha.6>@electron/asar': 4.3.2
+  minimatch@^11: 11.0.10
   lodash: 4.18.1
   protobufjs: '^8.7.1'
   brace-expansion: 5.0.12
