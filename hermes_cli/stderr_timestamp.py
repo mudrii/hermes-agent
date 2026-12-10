@@ -14,7 +14,7 @@ import threading
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Sequence, TextIO
+from typing import IO, BinaryIO, Sequence, TextIO, cast
 
 EXTERNAL_SUPERVISOR_FLAG = "--external-supervisor"
 _LAUNCHD_LABEL_ENV = "HERMES_LAUNCHD_LABEL"
@@ -92,7 +92,7 @@ class RollingTextLog(io.TextIOBase):
 
 def _open_log(log_path: Path, *, rotate: bool = False) -> TextIO:
     if rotate:
-        return RollingTextLog(log_path)
+        return cast(TextIO, RollingTextLog(log_path))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     return log_path.open("a", encoding="utf-8", buffering=1)
 
@@ -107,7 +107,7 @@ def _report_log_failure(log_path: Path, exc: OSError) -> None:
         pass
 
 
-def _copy_to_log(source: BinaryIO, log_path: Path, *, rotate: bool = False) -> None:
+def _copy_to_log(source: IO[bytes], log_path: Path, *, rotate: bool = False) -> None:
     needs_directory = rotate
     reported = False
     with _open_log(log_path, rotate=rotate) as log_file:
