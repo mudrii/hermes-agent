@@ -210,6 +210,14 @@ class TestBuildFromSessions:
                     "chat_id": "99999",
                 },
             },
+            "fixture": {
+                "origin": {
+                    "platform": "telegram",
+                    "chat_id": "chat-1",
+                    "thread_id": "topic-1",
+                },
+                "chat_type": "dm",
+            },
         })
 
         with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path)}):

@@ -933,7 +933,7 @@ If a Desktop chat or agent stops responding while the connection still shows **C
 
 ### The app vanished after `hermes update`
 
-An earlier update that replaced the checkout without keeping `apps/desktop/release/` leaves no packaged app to launch. As long as `HERMES_HOME/desktop-build-stamp.json` (written only by a successful Desktop build) still exists, the next `hermes update` notices the missing app and rebuilds it. To rebuild by hand: `hermes desktop --build-only --force-build`. On Windows the ZIP fallback also keeps the built app, its renderer bundle and its Electron `node_modules` across the swap.
+If a source checkout lost `apps/desktop/release/`, rebuild the packaged app with `hermes desktop --build-only --force-build`. Current builds record their identity in the packaged `install-stamp.json`. On macOS, read `Hermes.app/Contents/Resources/install-stamp.json` to check the installed commit when the source-built bundle reports `0.0.0`. On Windows the ZIP fallback also keeps the built app, its renderer bundle and its Electron `node_modules` across the swap.
 
 ### The local backend stopped in the background
 

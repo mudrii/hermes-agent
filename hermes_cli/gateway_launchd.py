@@ -256,7 +256,9 @@ def launchd_program_arguments(command: list[str], stdout_log: Path, stderr_log: 
     return ["/usr/bin/osascript", "-l", "JavaScript", "-e", javascript]
 
 
-def _timestamped_stderr_gateway_command(error_log: Path, *, external_supervisor: bool = False) -> list[str]:
+def _timestamped_stderr_gateway_command(
+    error_log: Path, *, external_supervisor: bool = False, rolling_stdout: Path | None = None,
+) -> list[str]:
     """Wrap gateway run so raw stderr lines are timestamped before file write. ``external_supervisor``
     (launchd ProgramArguments only) adds ``--external-supervisor`` so ``hermes update`` hands back to
     launchd, and drops ``--replace``: KeepAlive respawns would re-arm takeover, so two profiles sharing
@@ -282,7 +284,10 @@ def _timestamped_stderr_gateway_command(error_log: Path, *, external_supervisor:
         if "--external-supervisor" not in inner:
             inner.append("--external-supervisor")
     command = installation_command if external_supervisor else runtime_command
-    return command(_gw().PROJECT_ROOT, ["--error-log", str(error_log), "--", *inner],
+    wrapper_args = ["--error-log", str(error_log)]
+    if rolling_stdout is not None:
+        wrapper_args += ["--stdout-log", str(rolling_stdout), "--rotate"]
+    return command(_gw().PROJECT_ROOT, [*wrapper_args, "--", *inner],
                    module="hermes_cli.stderr_timestamp", python=_gw().get_python_path())
 
 
@@ -383,13 +388,24 @@ def generate_launchd_plist() -> str:
     priority_dirs = service_path_prefix_entries()
     # Only the prefix may carry a store Node: a refresh run inside the gateway inherits the old plist PATH.
     store_node = str(_gw().get_hermes_home() / "tools" / "node-")
-    shell_dirs = [p for p in os.environ.get("PATH", "").split(":") if p and not p.startswith(store_node)]
+    codex_scratch = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "tmp" / "arg0-macos"
+    shell_dirs = [p for p in os.environ.get("PATH", "").split(":")
+                  if p and not p.startswith(store_node) and not Path(p).is_relative_to(codex_scratch)]
     sane_path = ":".join(dict.fromkeys(priority_dirs + shell_dirs))
 
     # ProgramArguments (incl. --profile); the stderr wrapper keeps launchd restart semantics while timestamping
     # stderr; the osascript wrapper gives the job a Local Network identity (see launchd_program_arguments).
     stdout_log, stderr_log = log_dir / "gateway.log", log_dir / "gateway.error.log"
-    command = _timestamped_stderr_gateway_command(stderr_log, external_supervisor=True)
+    from hermes_cli.config import cfg_get, load_config_readonly
+    if cfg_get(load_config_readonly(), "logging", "rotate_launchd_streams", default=False) is True:
+        # Only the wrapper owns the rotating paths. launchd and its JXA launcher
+        # inherit the bootstrap stream, so rollover never leaves them on an old inode.
+        command = _timestamped_stderr_gateway_command(
+            stderr_log, external_supervisor=True, rolling_stdout=log_dir / "gateway.stdout.log",
+        )
+        stdout_log = stderr_log = log_dir / "gateway.launchd.log"
+    else:
+        command = _timestamped_stderr_gateway_command(stderr_log, external_supervisor=True)
     prog_args_xml = "\n        ".join(
         f"<string>{escape(part)}</string>" for part in launchd_program_arguments(command, stdout_log, stderr_log)
     )
