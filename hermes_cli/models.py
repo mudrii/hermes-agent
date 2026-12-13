@@ -29,6 +29,11 @@ if TYPE_CHECKING:
 
 from agent.proxy_bypass import is_loopback_host
 from agent.bedrock_service_tiers import BEDROCK_ULTRAFAST_ROUTES, bedrock_fast_mode_overrides
+from hermes_cli.plan_model_catalogs import (
+    merge_with_models_dev as _merge_with_models_dev,
+    plan_oauth_catalog as _plan_oauth_catalog,
+    resolve_plan_profile_catalog,
+)
 from hermes_cli.route_identity import normalize_route_base_url
 from hermes_cli.urllib_security import open_credentialed_url
 from hermes_cli.version_info import hermes_user_agent
@@ -1299,19 +1304,6 @@ def _model_dedup_key(model_id: str) -> str:
         return key
 
 
-def _merge_with_models_dev(provider: str, curated: list[str]) -> list[str]:
-    """models.dev entries first (their order), then curated-only extras, case-insensitively deduped
-    while preserving curated casing. Curated unchanged when models.dev is unreachable/empty."""
-    try:
-        from agent.models_dev import list_agentic_models
-        mdev = list_agentic_models(provider)
-    except Exception:
-        mdev = []
-    if not mdev:
-        return list(curated)
-    return _merge_unique(_merge_unique([], mdev), curated)
-
-
 def _openai_discovery_base_url(provider: str) -> str:
     """OpenAI endpoint for model discovery, mirroring runtime precedence so discovery probes the SAME
     endpoint inference uses: ``$OPENAI_BASE_URL`` → config ``model.base_url`` (when the configured
@@ -1509,6 +1501,8 @@ def _azure_foundry_catalog(normalized: str, force_refresh: bool) -> Optional[lis
 _PROVIDER_CATALOG_FETCHERS: dict[str, Any] = {
     "openrouter": lambda normalized, force_refresh: model_ids(force_refresh=force_refresh),
     "openai-codex": _codex_catalog,
+    "xai-oauth": _plan_oauth_catalog,
+    "minimax-oauth": _plan_oauth_catalog,
     "nous": _nous_catalog,
     "stepfun": _stepfun_catalog,
     "gmi": _api_key_provider_live,
@@ -1589,7 +1583,9 @@ def probe_profile_catalog(normalized: str, profile, api_key: Optional[str], base
             live = profile.fetch_models(api_key=api_key, base_url=base_url)
         except Exception:
             live = None
-    return merge_profile_catalog(normalized, profile, live)
+    return resolve_plan_profile_catalog(
+        normalized, base_url, live, lambda: merge_profile_catalog(normalized, profile, live)
+    )
 
 
 def merge_profile_catalog(normalized: str, profile, live: Optional[list[str]]) -> Optional[list[str]]:
