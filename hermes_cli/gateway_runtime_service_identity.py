@@ -119,9 +119,16 @@ def verify_gateway_argv(argv: list[str], home: Path, *, wrapped: bool = False) -
     own_launcher_only = wrapped
     if wrapper is not None and wrapper[0] == "hermes_cli.stderr_timestamp":
         args = wrapper[1]
-        if len(args) < 4 or args[0] != "--error-log" or args[2] != "--":
+        if len(args) >= 4 and args[0] == "--error-log" and args[2] == "--":
+            argv = args[3:]
+        elif (wrapped and len(args) >= 7 and args[0] == "--error-log" and args[2] == "--stdout-log"
+              and args[4:6] == ["--rotate", "--"]
+              and _absolute(args[1]) == (home / "logs/gateway.error.log").resolve()
+              and _absolute(args[3]) == (home / "logs/gateway.stdout.log").resolve()):
+            argv = args[6:]
+        else:
             _unverified("the stderr-timestamp wrapper's arguments are not the installer's")
-        argv, own_launcher_only = args[3:], True
+        own_launcher_only = True
     if not argv or not looks_like_gateway_command_line(subprocess_command(argv)):
         _unverified("the command is not a Hermes gateway command")
     executable = Path(argv[0]).name.lower()
