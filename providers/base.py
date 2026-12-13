@@ -701,6 +701,8 @@ class ProviderProfile:
         req.add_header("User-Agent", _profile_user_agent())
         for k, v in self.default_headers.items():
             req.add_header(k, v)
+        # urllib does not decode compression advertised by the inference client.
+        req.add_header("Accept-Encoding", "identity")
 
         try:
             with open_credentialed_url(req, timeout=timeout) as resp:
