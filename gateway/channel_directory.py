@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,8 @@ _slack_directory_warning_last: dict[tuple[str, str], float] = {}
 # Platforms whose historical session origins must never become send targets.
 _SKIP_SESSION_DISCOVERY = frozenset({"local", "api_server", "webhook"})
 _SLACK_RAW_ID_PREFIXES = ("C0", "D0", "G0")
+# Telegram's stored Chat.id and message_thread_id come from Bot API integers.
+_TELEGRAM_ORIGIN_ID = re.compile(r"-?[0-9]+(?::[0-9]+)?")
 
 
 def _directory_path() -> Path:
@@ -372,6 +375,8 @@ def _entries_from_origins(platform_name: str, source: str, origins_fn) -> list[d
         for origin, chat_type in origins_fn():
             entry_id = _session_entry_id(origin)
             if not entry_id or entry_id in seen_ids:
+                continue
+            if platform_name == "telegram" and not _TELEGRAM_ORIGIN_ID.fullmatch(entry_id):
                 continue
             seen_ids.add(entry_id)
             entries.append({
