@@ -407,9 +407,9 @@ test('validation rejects a staged binary with the wrong platform magic', () => {
 // ─── stageGetWindowsInto tests ──────────────────────────────────────
 
 /** Create a minimal fake get-windows source tree in a temp dir. */
-function makeFakeGetWindows(srcRoot, { version = '9.3.0', bindings = [] } = {}) {
+function makeFakeGetWindows(srcRoot, { version = '10.0.0', bindings = [] } = {}) {
   fs.mkdirSync(join(srcRoot, 'lib'), { recursive: true })
-  fs.writeFileSync(join(srcRoot, 'package.json'), JSON.stringify({ name: 'get-windows', version, main: 'index.js' }))
+  fs.writeFileSync(join(srcRoot, 'package.json'), JSON.stringify({ name: 'get-windows', version, type: 'module', main: 'index.js' }))
   fs.writeFileSync(join(srcRoot, 'index.js'), 'export {};')
   fs.writeFileSync(join(srcRoot, 'lib', 'windows.js'), '// upstream pre-gyp loader')
   fs.writeFileSync(join(srcRoot, 'main'), '#!/bin/sh\n')
@@ -492,7 +492,7 @@ test('win32-x64 staging degrades to the fail-soft JS surface when only foreign b
   }
 })
 
-test('win32-arm64 staging omits incompatible bindings and keeps the fail-soft JS surface', () => {
+test('win32-arm64 staging omits incompatible bindings and keeps the fail-soft JS surface', async () => {
   const tmp = fs.mkdtempSync(join(os.tmpdir(), 'hermes-stage-'))
   try {
     const srcRoot = join(tmp, 'get-windows')
@@ -509,6 +509,11 @@ test('win32-arm64 staging omits incompatible bindings and keeps the fail-soft JS
 
     assert.ok(existsSync(join(destRoot, 'lib', 'windows.js')))
     assert.ok(!existsSync(join(destRoot, 'lib', 'binding')))
+    const staged = await import(pathToFileURL(join(destRoot, 'lib', 'windows.js')).href)
+    assert.equal(await staged.activeWindow(), undefined)
+    assert.equal(staged.activeWindowSync(), undefined)
+    assert.deepEqual(await staged.openWindows(), [])
+    assert.deepEqual(staged.openWindowsSync(), [])
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
@@ -742,11 +747,11 @@ test('staging refuses a get-windows version the lib/windows.js rewrite was not v
     const srcRoot = join(tmp, 'get-windows')
     const destRoot = join(tmp, 'dest')
 
-    makeFakeGetWindows(srcRoot, { version: '9.4.0' })
+    makeFakeGetWindows(srcRoot, { version: '10.1.0' })
 
     assert.throws(
       () => stageGetWindowsInto(srcRoot, destRoot, { platform: 'darwin' }),
-      /verified against 9\.3\.0/
+      /verified against 10\.0\.0/
     )
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
