@@ -452,6 +452,7 @@ def publish_settled_info(turn, agent) -> None:
                 policy = None
             if policy is not None:
                 config, info["model"] = policy.effective(authority, secrets=False)
+                info["fallback_active"] = False
                 section = config.get("model")
                 provider = section.get("provider") if isinstance(section, dict) else None
                 if provider:
