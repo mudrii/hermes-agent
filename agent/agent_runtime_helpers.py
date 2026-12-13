@@ -945,8 +945,7 @@ def _primary_quota_reopened_early(agent, primary_provider, primary_model, matche
 
 
 def restore_primary_runtime(agent) -> bool:
-    """Restore the primary runtime at the start of a new turn so fallback stays turn-scoped
-    (long-lived CLI agents and the gateway's cached agents)."""
+    """Restore the primary runtime at the start of a new turn so fallback stays turn-scoped."""
     if not agent._fallback_activated:
         # Reset the index even without activation: a failed _try_activate_fallback() can strand
         # _fallback_index past the chain end and silently block future fallbacks (#20465).
@@ -1000,8 +999,9 @@ def restore_primary_runtime(agent) -> bool:
         agent._provider_fallback_active = False
         agent._provider_fallback_route = None
         if provider_fallback_active:
-            from agent.fallback_notice import announce_primary_restored
+            from agent.fallback_notice import announce_primary_restored, notify_route_change
             announce_primary_restored(agent, previous_model, previous_provider)
+            notify_route_change(agent)
         return True
     except Exception as e:
         logger.warning("Failed to restore primary runtime: %s", e)
@@ -1864,7 +1864,7 @@ def _update_switch_compressor(agent, custom_providers, effective_context_length,
 def _finish_switch(agent, new_provider, old_norm, new_norm) -> None:
     """Post-switch bookkeeping: fallback reset/prune, request_overrides, billing route."""
     agent._fallback_activated = False
-    agent._provider_fallback_active = False
+    agent._provider_fallback_active = agent._pre_agent_fallback = False
     agent._provider_fallback_route = agent._explicit_route_api_key = None
     agent._fallback_index = 0
     agent._credential_pool_revert_id = None

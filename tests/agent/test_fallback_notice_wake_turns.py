@@ -72,6 +72,31 @@ def _turn(agent, shown, kind=None):
     return [line for line in shown if "Model fallback" in line or "Primary model restored" in line]
 
 
+def test_route_changes_reach_the_viewer_even_when_notices_are_hidden(agent_and_notices):
+    agent, shown = agent_and_notices
+    changes = []
+    agent.route_change_callback = lambda: changes.append((agent.model, agent._provider_fallback_active))
+    assert _turn(agent, shown, WAKE) == []
+    assert changes == [("backup-model", True)]
+    agent._rate_limited_until = 0
+    assert _turn(agent, shown, WAKE) == []
+    assert changes[1:] == [("primary-model", False), ("backup-model", True)]
+
+
+def test_viewer_failure_cannot_break_fallback_or_restoration(agent_and_notices):
+    agent, shown = agent_and_notices
+
+    def disconnected():
+        raise BrokenPipeError
+
+    agent.route_change_callback = disconnected
+    _turn(agent, shown)
+    assert agent.model == "backup-model"
+    agent._rate_limited_until = 0
+    assert agent._restore_primary_runtime()
+    assert agent.model == "primary-model"
+
+
 def test_wake_turns_stay_quiet_and_the_next_user_turn_discloses_the_fallback(agent_and_notices):
     agent, shown = agent_and_notices
     assert _turn(agent, shown, WAKE) == []

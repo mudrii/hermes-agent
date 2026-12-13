@@ -84,11 +84,13 @@ def test_manual_switch_clears_provider_fallback_provenance():
         {"provider": "nous", "model": "hermes-4"},
     ])
     agent._provider_fallback_active = True
+    agent._pre_agent_fallback = True
     agent._provider_fallback_route = ("fallback-model", "fallback-provider")
 
     _switch_to_anthropic(agent)
 
     assert agent._provider_fallback_active is False
+    assert agent._pre_agent_fallback is False
     assert agent._provider_fallback_route is None
 
 
