@@ -78,6 +78,22 @@ def fallback_trigger_text(agent, reason: FailoverReason | None) -> str:
     return f"{label}: {detail}"
 
 
+def provider_fallback_active(agent) -> bool:
+    """A provider fallback at agent construction or during a turn, excluding planned overrides."""
+    return (getattr(agent, "_provider_fallback_active", False) is True
+            or getattr(agent, "_pre_agent_fallback", False) is True)
+
+
+def notify_route_change(agent) -> None:
+    """Publish the installed route even when warning notifications are muted."""
+    callback = getattr(agent, "route_change_callback", None)
+    if callback is not None:
+        try:
+            callback()
+        except Exception:  # health: allow BLE001 -- a failed display refresh cannot undo a provider switch
+            logger.debug("Could not refresh the viewer's route", exc_info=True)
+
+
 def fallback_notice_hidden(agent) -> bool:
     """A background wake turn (a completed process, a plugin's scheduled check: no user message) shows
     no switch notice. Most of those turns end silent, and the notice is posted before anyone knows,

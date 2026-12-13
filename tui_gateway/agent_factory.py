@@ -656,6 +656,12 @@ def _startup_system_prompt(cfg: dict, task_id: str) -> str:
     return system_prompt
 
 
+def _wire_route_updates(sid: str, agent, pre_agent_fallback: bool) -> None:
+    from tui_gateway import server
+    agent._pre_agent_fallback = pre_agent_fallback
+    agent.route_change_callback = lambda: server._emit_session_info_for_session(sid, server._sessions.get(sid, {}))
+
+
 def _make_agent(
     sid: str, key: str, session_id: str | None = None, session_db=None,
     model_override: dict | str | None = None, provider_override: str | None = None,
@@ -722,6 +728,7 @@ def _make_agent(
     if context_cwd_is_launch_artifact is None:
         context_cwd_is_launch_artifact = _context_cwd_is_launch_artifact(session)
     agent._context_cwd_is_launch_artifact = bool(context_cwd_is_launch_artifact)
+    _wire_route_updates(sid, agent, bool(fallback_notice))
     if fallback_notice:
         # Emitted once at the start of the next turn via _emit_pending_fallback_notice -> status_callback.
         agent._pending_fallback_notice = fallback_notice

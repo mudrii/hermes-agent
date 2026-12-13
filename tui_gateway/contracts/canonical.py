@@ -165,6 +165,7 @@ class SessionInventoryFields(Result):
     ``enabled_toolsets`` / ``tool_availability`` / ``context_length`` feed the classic CLI banner."""
 
     provider: str | None = None
+    fallback_active: bool | None = None
     tools: dict[str, list[str]] | None = None
     skills: dict[str, list[str]] | None = None
     mcp_servers: list[McpServerStatus] | None = None

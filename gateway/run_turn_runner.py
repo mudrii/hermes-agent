@@ -1582,7 +1582,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         if local_viewer_turn(self) and not ctx.mute_notification_reply:
             # Per turn on the shared cached agent: installed here, restored when the run returns.
             from gateway import local_viewer_events
-            local_sinks = local_viewer_events.wire(self, agent)
+            local_sinks = local_viewer_events.wire(self, agent, fresh=not reused_cached_agent)
             from gateway.session_usage import TURN_BASE_ATTR
             setattr(agent, TURN_BASE_ATTR, int(getattr(agent, "session_output_tokens", 0) or 0))
         from gateway import user_device_bridge

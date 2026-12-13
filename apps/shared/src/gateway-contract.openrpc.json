@@ -10657,6 +10657,18 @@
             "default": null,
             "title": "Provider"
           },
+          "fallback_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fallback Active"
+          },
           "tools": {
             "anyOf": [
               {
@@ -11579,6 +11591,18 @@
             ],
             "default": null,
             "title": "Provider"
+          },
+          "fallback_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fallback Active"
           },
           "tools": {
             "anyOf": [
@@ -41108,6 +41132,11 @@
             "title": "Provider",
             "type": "string"
           },
+          "fallback_active": {
+            "default": false,
+            "title": "Fallback Active",
+            "type": "boolean"
+          },
           "reasoning_effort": {
             "default": "",
             "title": "Reasoning Effort",
@@ -42139,6 +42168,11 @@
             "default": "",
             "title": "Provider",
             "type": "string"
+          },
+          "fallback_active": {
+            "default": false,
+            "title": "Fallback Active",
+            "type": "boolean"
           },
           "reasoning_effort": {
             "default": "",

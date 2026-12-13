@@ -1439,6 +1439,7 @@ def _fast_tier_applies(agent, model: str, provider: str, *, route_known: bool, t
 
 
 def _session_info(agent, session: dict | None = None) -> dict:
+    from agent.fallback_notice import provider_fallback_active
     if session is None:
         session = next((c for c in _sessions.values() if c.get("agent") is agent), None)
     agent = session_runtime_view(agent)
@@ -1479,6 +1480,7 @@ def _session_info(agent, session: dict | None = None) -> dict:
     info: dict = {
         "model": model,
         "provider": pending_provider or provider,
+        "fallback_active": not pending_model and provider_fallback_active(agent),
         "reasoning_effort": reasoning_effort, "reasoning_effort_wire": reasoning_effort_wire,
         "service_tier": service_tier,
         "fast": service_tier in STATIC_TIERS and _fast_tier_applies(agent, model, pending_provider or provider,

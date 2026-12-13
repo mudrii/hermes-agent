@@ -15,13 +15,14 @@ from __future__ import annotations
 import logging
 import time
 
+from agent.fallback_notice import notify_route_change, provider_fallback_active
 from gateway import local_desktop_ui
 
 logger = logging.getLogger(__name__)
 
 # Attributes ``wire`` may overwrite on the cached agent for one local-viewer turn.
 _TURN_ATTRS = ("tool_gen_callback", "_print_fn", "thinking_callback", "reaction_callback", "reasoning_callback",
-               *local_desktop_ui.CALLBACK_ATTRS)
+               "route_change_callback", *local_desktop_ui.CALLBACK_ATTRS)
 # Private key in ``wire``'s return value: the desktop window bridge registration ``restore`` releases.
 _DESKTOP_UI_TOKEN = "__desktop_ui_token__"
 # MoA facade progress (agent/moa_loop._RELAY_EVENTS) -> the payload tui_gateway/tool_progress emits.
@@ -31,7 +32,7 @@ _MOA_KEYS = {"moa.reference": {"moa_index": "index", "moa_count": "count"},
              "moa.aggregating": {}}
 
 
-def wire(turn, agent) -> dict:
+def wire(turn, agent, *, fresh: bool = False) -> dict:
     """Install this turn's local-viewer sinks on ``agent``; returns what ``restore`` needs."""
     previous = {name: getattr(agent, name, None) for name in _TURN_ATTRS}
     publish = turn._publish_execution
@@ -45,7 +46,18 @@ def wire(turn, agent) -> dict:
     agent.reaction_callback = lambda kind: publish("reaction", {"kind": str(kind or "")})
     owner = getattr(turn, "_approval_owner", None)
     if owner is not None:
+        from gateway.session_local import _session_provider
         from gateway.session_usage import seed_compression_count
+
+        def publish_route():
+            # A partial session.info preserves the running turn and its pending inputs.
+            publish("session.info", {"model": agent.model, "provider": _session_provider(owner[0], agent, None),
+                                     "fallback_active": provider_fallback_active(agent)})
+
+        agent.route_change_callback = publish_route
+        # A successful fallback may evict the agent. Its replacement never runs primary restore.
+        if fresh or getattr(agent, "_pre_agent_fallback", False) is True:
+            notify_route_change(agent)
         seed_compression_count(owner[0].sessions.get(owner[1]), agent)
     if show_reasoning(turn) or _config_default_launch():
         # A reasoning sink makes the agent ask the provider for reasoning; each delta re-checks the
