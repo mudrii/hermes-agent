@@ -544,6 +544,7 @@ export interface ConfigSetResult {
 export interface SessionLiveInfo {
   model?: string
   provider?: string
+  fallback_active?: boolean
   reasoning_effort?: string
   reasoning_effort_wire?: string
   service_tier?: string
@@ -3736,6 +3737,7 @@ export interface SessionCwdSetParams {
 export interface SessionCwdSetResult {
   model?: string
   provider?: string
+  fallback_active?: boolean
   reasoning_effort?: string
   reasoning_effort_wire?: string
   service_tier?: string
@@ -5193,6 +5195,7 @@ export interface CanonicalSessionInfoParams {
 /** ``gateway/session_local_inventory.py::snapshot_info``: ``local_session_info`` + the inventory. */
 export interface CanonicalSessionInfo {
   provider?: string | null
+  fallback_active?: boolean | null
   tools?: Record<string, string[]> | null
   skills?: Record<string, string[]> | null
   mcp_servers?: McpServerStatus[] | null
@@ -5625,6 +5628,7 @@ export interface CanonicalPendingPrompt {
 }
 export interface CanonicalSnapshotInfo {
   provider?: string | null
+  fallback_active?: boolean | null
   tools?: Record<string, string[]> | null
   skills?: Record<string, string[]> | null
   mcp_servers?: McpServerStatus[] | null

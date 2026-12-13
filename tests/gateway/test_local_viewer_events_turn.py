@@ -73,6 +73,35 @@ def test_turn_sinks_publish_and_restore_on_the_shared_agent():
     assert agent.tool_gen_callback is sentinel and agent._print_fn is None
 
 
+def test_same_model_fallback_refreshes_the_viewer_before_settlement():
+    from gateway import local_viewer_events
+    published = []
+    turn = _turn(Platform.LOCAL, published)
+    agent = SimpleNamespace(model='shared', provider='primary', _provider_fallback_active=False)
+    previous = local_viewer_events.wire(turn, agent)
+    for provider, active in [('backup', True), ('primary', False)]:
+        agent.provider, agent._provider_fallback_active = provider, active
+        agent.route_change_callback()
+        kind, info = published[-1]
+        assert kind == 'session.info'
+        assert (info['model'], info['provider'], info['fallback_active']) == ('shared', provider, active)
+        assert 'running' not in info
+    local_viewer_events.restore(agent, previous)
+    assert agent.route_change_callback is None
+
+
+@pytest.mark.parametrize("pre_agent", [True, False])
+def test_fresh_agent_replaces_previous_route_even_after_cache_eviction(pre_agent):
+    from gateway import local_viewer_events
+    published = []
+    agent = SimpleNamespace(model="shared", provider="backup" if pre_agent else "primary",
+                            _pre_agent_fallback=pre_agent)
+    local_viewer_events.wire(_turn(Platform.LOCAL, published), agent, fresh=True)
+    kind, info = published[-1]
+    assert kind == "session.info"
+    assert (info["provider"], info["fallback_active"]) == (agent.provider, pre_agent)
+
+
 def test_status_lines_the_agent_prints_reach_the_viewer():
     """``_safe_print`` (subagent completion, compaction, errors) routes through ``_print_fn``."""
     from agent.status_output import StatusOutputMixin

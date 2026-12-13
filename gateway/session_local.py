@@ -9,6 +9,7 @@ import logging
 import uuid
 from contextlib import contextmanager, nullcontext
 
+from agent.fallback_notice import provider_fallback_active
 from gateway.config import Platform, PlatformConfig
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.session import SessionSource
@@ -628,6 +629,7 @@ def local_session_info(authority, ref):
             'model': (getattr(agent, 'model', policy.current_model(authority) if policy else None) if agent is not None
                       else _lazy_model(authority, policy)),
             'provider': _session_provider(authority, agent, policy),
+            'fallback_active': provider_fallback_active(agent),
             'lazy': agent is None,
             'profile_id': authority.profile_id, 'desktop_protocol': CANONICAL_GATEWAY_PROTOCOL,
             # Main's TUI labels a named profile's composer (``alpha ❯``) from this field.

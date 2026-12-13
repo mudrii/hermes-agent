@@ -10,6 +10,8 @@ export const chromeEn = {
     mcpReloaded: 'MCP reloaded after config change',
     compacting: 'compacting',
     devCredits: ' (dev credits)',
+    fallback: 'FALLBACK',
+    viaProvider: (model: string, provider: string) => `${model} via ${provider}`,
     sessionCount: (count: number) => `${count} ${count === 1 ? 'session' : 'sessions'}`,
     paused: '⏸ paused',
     resumesWhenSubagentFinishes: '↩ resumes when subagent finishes',

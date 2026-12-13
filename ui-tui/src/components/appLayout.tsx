@@ -611,6 +611,7 @@ const StatusRulePane = memo(function StatusRulePane({
         cols={composer.cols}
         compacting={ui.compacting}
         cwdLabel={status.cwdLabel}
+        fallbackActive={ui.info?.fallback_active}
         focusView={ui.focusView}
         indicatorStyle={ui.indicatorStyle}
         lastTurnEndedAt={status.lastTurnEndedAt}
@@ -621,6 +622,7 @@ const StatusRulePane = memo(function StatusRulePane({
         modelReasoningEffortWire={ui.info?.reasoning_effort_wire}
         notice={ui.notice}
         onSessionCountClick={() => patchOverlayState({ sessions: true })}
+        provider={ui.info?.provider}
         sessionStartedAt={status.sessionStartedAt}
         sessionTitle={status.sessionTitle}
         status={ui.status}

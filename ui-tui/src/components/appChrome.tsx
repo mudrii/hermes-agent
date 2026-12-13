@@ -571,8 +571,21 @@ const shortModelLabel = (model: string) =>
     .replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2')
     .trim()
 
-const modelLabel = (model: string, effort?: string, fast?: boolean, effortWire?: string) =>
-  [shortModelLabel(model), effortLabel(effort, effortWire), fast ? tr('status.fast') : ''].filter(Boolean).join(' ')
+function modelLabel(
+  { model, provider, fallbackActive, modelFast, modelReasoningEffort, modelReasoningEffortWire }: ModelLabelProps,
+  available: number,
+  theme: Theme
+) {
+  const { status } = messages()
+  const name = shortModelLabel(model)
+  const effort = effortLabel(modelReasoningEffort, modelReasoningEffortWire)
+  const route = model && provider ? status.viaProvider(name, provider) : name
+  const label = [fallbackActive && `[${status.fallback}]`, route, effort, modelFast && status.fast].filter(Boolean).join(' ')
+  const compact = model && provider && stringWidth(label) > available
+  const modelText = compact ? `${fallbackActive ? '[FB] ' : ''}${provider}/${name}` : label
+
+  return { modelText, modelColor: fallbackActive ? theme.color.warn : theme.color.muted }
+}
 
 export function GoodVibesHeart({ tick, t }: { tick: number; t: Theme }) {
   const [active, setActive] = useState(false)
@@ -609,10 +622,6 @@ export function StatusRule({
   status,
   statusBarFields = null,
   statusColor,
-  model,
-  modelFast,
-  modelReasoningEffort,
-  modelReasoningEffortWire,
   indicatorStyle = 'kaomoji',
   notice,
   usage,
@@ -624,7 +633,8 @@ export function StatusRule({
   turnStartedAt,
   voiceLabel,
   onSessionCountClick,
-  t
+  t,
+  ...route
 }: StatusRuleProps) {
   // Not a hook: tests call StatusRule as a plain function, and the rule re-renders on every tick anyway.
   const T = messages()
@@ -651,7 +661,6 @@ export function StatusRule({
       : ''
 
   const bar = !segs.compactCtx && usage.context_max && ok('context_pct') ? ctxBar(pct) : ''
-  const modelText = modelLabel(model, modelReasoningEffort, modelFast, modelReasoningEffortWire)
 
   // Battery read-out — the first (pinned) status-bar element when enabled.
   const showBattery = !!battery && battery.available && battery.percent != null && ok('battery')
@@ -682,13 +691,14 @@ export function StatusRule({
       ? noticeReserve
       : stringWidth(status)
 
-  const essentialWidth =
+  const fixedWidth =
     stringWidth('─ ') +
     batteryWidth +
     slotWidth +
     stringWidth(' │ ') +
-    stringWidth(modelText) +
     (ctxLabel ? stringWidth(' │ ') + stringWidth(ctxLabel) : 0)
+  const { modelText, modelColor } = modelLabel(route, cols - fixedWidth, t)
+  const essentialWidth = fixedWidth + stringWidth(modelText)
 
   const rightLabel = sessionTitle && ok('title') ? ` ${sessionTitle} ` : cwdLabel
   const { leftWidth, rightWidth, separatorWidth } = statusRuleWidths(cols, rightLabel, essentialWidth)
@@ -829,7 +839,7 @@ export function StatusRule({
               {T.status.devCredits}
             </Text>
           ) : null}
-          <Text color={t.color.muted} wrap="truncate-end">
+          <Text color={modelColor} wrap="truncate-end">
             {' │ '}
             {modelText}
           </Text>
@@ -1045,7 +1055,16 @@ export function TranscriptScrollbar({ scrollRef, t }: TranscriptScrollbarProps) 
   )
 }
 
-interface StatusRuleProps {
+interface ModelLabelProps {
+  model: string
+  provider?: string
+  fallbackActive?: boolean
+  modelFast?: boolean
+  modelReasoningEffort?: string
+  modelReasoningEffortWire?: string
+}
+
+interface StatusRuleProps extends ModelLabelProps {
   battery?: BatteryInfo | null
   // Focus view (/verbose focus) badge — display-only reduced-output indicator.
   focusView?: boolean
@@ -1057,10 +1076,6 @@ interface StatusRuleProps {
   compacting?: boolean
   cols: number
   cwdLabel: string
-  model: string
-  modelFast?: boolean
-  modelReasoningEffort?: string
-  modelReasoningEffortWire?: string
   indicatorStyle?: IndicatorStyle
   notice?: Notice | null
   sessionStartedAt?: null | number
