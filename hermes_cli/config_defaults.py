@@ -6,6 +6,7 @@ docs of config.yaml.
 
 from typing import Any
 from hermes_cli.config_defaults_auxiliary import _aux
+from hermes_cli.config_defaults_env import WEBAPP_LOCAL_API_TOKEN_FILE_ENV, OptionalEnvVars, _base_url, _env, _msg, _prov, _setting, _skill, _tool
 from hermes_cli.config_defaults_voice import VOICE_DEFAULTS
 from hermes_cli.config_schema import (
     AttachmentsSection,
@@ -1970,6 +1971,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "level": "INFO",       # minimum level for agent.log: DEBUG, INFO, WARNING
         "max_size_mb": 5,      # max size per log file before rotation
         "backup_count": 3,     # rotated backups to keep
+        "rotate_launchd_streams": False,  # macOS: let the gateway supervisor roll child stdout and stderr
     },
     # Remote model-catalog manifest: curated OpenRouter / Nous Portal model lists fetched from this
     # URL (falls back to the in-repo snapshot on network failure), so picker lists update without a
@@ -2655,10 +2657,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "_config_version": 59,  # Config schema version - bump this when adding new required fields
 }
 
-
-from hermes_cli.config_defaults_env import OptionalEnvVars, _base_url, _env, _msg, _prov, _setting, _skill, _tool
-
-
 # Optional environment variables that enhance functionality. Feeds the dashboard keys page and setup
 # checklists; category: provider|tool|skill|messaging|setting, advanced=True hides from checklists,
 # tools=[...] lists the model tools the key unlocks. Provider entries: config_provider_env (on first read).
@@ -3032,6 +3030,7 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
     "HERMES_PREFILL_MESSAGES_FILE": _setting(
         "Path to JSON file with ephemeral prefill messages for few-shot priming",
         "Prefill messages file path", None),
+    "HERMES_WEBAPP_LOCAL_API_TOKEN_FILE": WEBAPP_LOCAL_API_TOKEN_FILE_ENV,
     "HERMES_EPHEMERAL_SYSTEM_PROMPT": _setting(
         "Ephemeral system prompt injected at API-call time (never persisted to sessions)",
         "Ephemeral system prompt", None),

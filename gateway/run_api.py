@@ -121,6 +121,8 @@ class GatewayDashboardMount:
             web.app.state.ui_surface = "webapp"
             web.app.state.web_dist = webapp.dist
             web.app.state.webapp_home = webapp.home
+            from gateway.webapp_listener import load_local_api_token
+            web.app.state.local_api_token = load_local_api_token()
             self._replaced_session_token = web._SESSION_TOKEN
             if os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "").strip():
                 from hermes_cli.web_server_session_token import resolve_session_token
@@ -143,7 +145,8 @@ class GatewayDashboardMount:
             if self._replaced_session_token is not None:
                 # Removed, not cleared: a listener mounted next (the private one the gateway falls back
                 # to) must find the app as main's listener does, with no surface, bundle or home set.
-                for name in ("ui_surface", "web_dist", "webapp_home", "provisioned_session_token"):
+                for name in ("ui_surface", "web_dist", "webapp_home",
+                             "provisioned_session_token", "local_api_token"):
                     if hasattr(self.web.app.state, name):
                         delattr(self.web.app.state, name)
                 self.web._SESSION_TOKEN, self._replaced_session_token = self._replaced_session_token, None

@@ -28,6 +28,7 @@ import secrets
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
+from stat import S_ISREG
 from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
@@ -344,6 +345,29 @@ def use_own_sign_in(webapp: WebappMount):
 
 class BrowserCredentialError(OSError):
     """The Webapp's browser credential cannot be stored in the home; ``str()`` names the file and why."""
+
+
+def load_local_api_token() -> bytes | None:
+    """Read an explicitly provisioned private Webapp API credential once per mount."""
+    configured = os.environ.get("HERMES_WEBAPP_LOCAL_API_TOKEN_FILE")  # health: allow HX002 -- host credential file, never a profile setting
+    if not configured:
+        return None
+    try:
+        path = Path(configured)
+        if os.name != "posix" or not path.is_absolute():
+            raise ValueError("expected an absolute path on a POSIX host")
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding="utf-8-sig") as handle:
+            info = os.fstat(handle.fileno())
+            if not S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:  # windows-footgun: ok — POSIX-only branch
+                raise ValueError("token file must be a regular file accessible only by the gateway user")
+            token = handle.read(128).strip()
+        if not _TOKEN_FORMAT.fullmatch(token):
+            raise ValueError("expected a 32-byte URL-safe random token")
+    except (OSError, ValueError):
+        logger.warning("Private Webapp API authentication disabled: check its configured token file.")
+        return None
+    return token.encode("ascii")
 
 
 def browser_session_token(home, *, rotate: bool = False) -> str:
