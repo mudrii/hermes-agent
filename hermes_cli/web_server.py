@@ -317,7 +317,37 @@ def _has_valid_session_token(request: Request) -> bool:
     if session_header and matches_loopback_session_token(session_header, _SESSION_TOKEN, state):
         return True
     auth = request.headers.get("authorization", "")
-    return auth.startswith("Bearer ") and matches_loopback_session_token(auth[7:], _SESSION_TOKEN, state)
+    if auth.startswith("Bearer ") and matches_loopback_session_token(auth[7:], _SESSION_TOKEN, state):
+        return True
+    return _has_local_api_token(request, auth)
+
+
+_LOCAL_API_ROUTE_FAMILIES = (
+    "/api/analytics", "/api/config", "/api/conductor", "/api/cron", "/api/env",
+    "/api/logs", "/api/mcp", "/api/model", "/api/plugins/hermes-achievements",
+    "/api/plugins/kanban", "/api/profiles", "/api/providers", "/api/sessions", "/api/skills",
+    "/api/tools",
+)
+
+
+def _has_local_api_token(request: Request, authorization: str) -> bool:
+    """Allow a provisioned machine credential on the private Webapp's loopback HTTP API."""
+    state = request.app.state
+    token = getattr(state, "local_api_token", None)
+    if token is None:
+        return False
+    from hermes_cli.web_server_surface import private_launch
+
+    peer = request.scope.get("hermes.gateway_socket_peer")
+    if (not private_launch(state) or getattr(state, "bound_host", None) not in _LOOPBACK_HOST_VALUES
+            or not peer or peer[0] not in {"127.0.0.1", "::1"}
+            or "origin" in request.headers or "sec-fetch-site" in request.headers
+            or not authorization.startswith("Bearer ")):
+        return False
+    path = request.url.path
+    if not any(path == family or path.startswith(family + "/") for family in _LOCAL_API_ROUTE_FAMILIES):
+        return False
+    return hmac.compare_digest(authorization[7:].encode(), token)
 
 
 # Routes that may also authenticate via ``?token=`` for Electron's remote

@@ -1,4 +1,4 @@
-"""Entry factories for ``config_defaults.OPTIONAL_ENV_VARS`` (pure-data leaf, stdlib only)."""
+"""Entry factories and metadata for ``config_defaults.OPTIONAL_ENV_VARS``."""
 
 import threading
 
@@ -109,6 +109,15 @@ _tool = _category("tool", password=True, advanced=False)
 _msg = _category("messaging", password=False, advanced=False)
 _skill = _category("skill", password=True, advanced=True)
 _setting = _category("setting", password=False, advanced=False)
+
+
+WEBAPP_LOCAL_API_TOKEN_FILE_ENV = _setting(
+    "Absolute path to an owner-only bearer token file for the private gateway Webapp on macOS/Linux",
+    "Private Webapp API token file path",
+    None,
+    password=True,
+    advanced=True,
+)
 
 
 def _base_url(name, prompt_name=None):

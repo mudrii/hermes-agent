@@ -19,6 +19,51 @@ from tests.hermes_cli.test_gateway_service import _osascript_exec_argv
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_launchd_plist_omits_codex_command_scratch_path(monkeypatch, tmp_path):
+    from hermes_cli import gateway
+
+    codex = tmp_path / ".codex"
+    monkeypatch.setenv("CODEX_HOME", str(codex))
+    scratch = codex / "tmp" / "arg0-macos" / "codex-example"
+    monkeypatch.setenv("PATH", f"{scratch}:/usr/bin")
+    definition = plistlib.loads(gateway.generate_launchd_plist().encode())
+    paths = definition["EnvironmentVariables"]["PATH"].split(":")
+    assert str(scratch) not in paths
+    assert "/usr/bin" in paths
+
+
+def test_launchd_opt_in_rotation_uses_distinct_supervised_streams(monkeypatch, tmp_path):
+    from hermes_cli import gateway
+    from hermes_cli.gateway_launchd import launchd_program_arguments
+    from hermes_cli.gateway_runtime_service_identity import Unverified, verify_launchd_plist
+
+    profile_dir = tmp_path / ".hermes"
+    profile_dir.mkdir()
+    (profile_dir / "config.yaml").write_text("logging:\n  rotate_launchd_streams: true\n")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("HERMES_HOME", str(profile_dir))
+
+    definition = plistlib.loads(gateway.generate_launchd_plist().encode())
+    log_dir = profile_dir / "logs"
+    bootstrap = str(log_dir / "gateway.launchd.log")
+    assert definition["StandardOutPath"] == definition["StandardErrorPath"] == bootstrap
+    argv = _osascript_exec_argv(definition["ProgramArguments"])
+    assert argv[-4:] == [">>", bootstrap, "2>>", bootstrap]
+    separator = argv.index("--")
+    assert argv[separator - 5:separator] == [
+        "--error-log", str(log_dir / "gateway.error.log"),
+        "--stdout-log", str(log_dir / "gateway.stdout.log"), "--rotate",
+    ]
+    assert argv[-7:-4] == ["gateway", "run", "--external-supervisor"]
+    verify_launchd_plist(definition, gateway.get_launchd_label(), profile_dir)
+
+    child = argv[:-4]
+    child[separator - 2] = str(log_dir / "unrecognized.log")
+    definition["ProgramArguments"] = launchd_program_arguments(child, Path(bootstrap), Path(bootstrap))
+    with pytest.raises(Unverified, match="service_identity_unverified"):
+        verify_launchd_plist(definition, gateway.get_launchd_label(), profile_dir)
+
+
 def _mac_bundle(tmp_path: Path) -> tuple[Path, Path, Path]:
     """The payload a macOS app ships (scripts/build/agent.py) around a stub CLI: app, repo, bin/hermes."""
     app = tmp_path / "Hermes.app"
@@ -53,8 +98,9 @@ def _mac_bundle(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 @pytest.mark.platforms("macos")
 @pytest.mark.spawns_gateway_lookalike
-def test_gateway_service_runs_the_apps_own_launcher_and_writes_nothing_into_it(tmp_path, monkeypatch):
-    from hermes_cli import gateway
+@pytest.mark.parametrize("rotate", [False, True])
+def test_gateway_service_runs_the_apps_own_launcher_and_writes_nothing_into_it(tmp_path, monkeypatch, rotate):
+    from hermes_cli import config, gateway
     from hermes_cli.gateway_runtime_service_identity import verify_launchd_plist
 
     app, repo, launcher = _mac_bundle(tmp_path)
@@ -66,6 +112,9 @@ def test_gateway_service_runs_the_apps_own_launcher_and_writes_nothing_into_it(t
     monkeypatch.delenv("PYTHONPYCACHEPREFIX", raising=False)
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     monkeypatch.setattr(gateway, "PROJECT_ROOT", repo)
+    monkeypatch.setattr(
+        config, "load_config_readonly", lambda: {"logging": {"rotate_launchd_streams": rotate}},
+    )
     sealed = sorted(app.rglob("*"))
 
     gateway._prepare_service_launcher()
@@ -80,5 +129,6 @@ def test_gateway_service_runs_the_apps_own_launcher_and_writes_nothing_into_it(t
     result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 7, result.stdout + result.stderr
     # stderr_timestamp stamps the child's stdout lines ("YYYY-MM-DD HH:MM:SS,mmm ").
-    assert json.loads(result.stdout.split(" ", 2)[2]) == ["gateway", "run", "--external-supervisor"]
+    output = (home / "logs/gateway.stdout.log").read_text() if rotate else result.stdout
+    assert json.loads(output.split(" ", 2)[2]) == ["gateway", "run", "--external-supervisor"]
     assert sorted(app.rglob("*")) == sealed, "the service wrote into the signed app"
