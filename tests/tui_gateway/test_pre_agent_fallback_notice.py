@@ -47,6 +47,22 @@ def test_primary_build_carries_no_notice(monkeypatch, tmp_path):
     assert not hasattr(agent, "_pending_fallback_notice")
 
 
+def test_sidecar_route_refresh_reports_startup_fallback_and_recovery(monkeypatch, tmp_path):
+    from tui_gateway import server
+    agent = _build(monkeypatch, tmp_path, primary_fails=True)
+    agent.model, agent.provider = agent.kwargs["model"], agent.kwargs["provider"]
+    monkeypatch.setitem(server._sessions, "sid", {"agent": agent, "running": True})
+    events = []
+    monkeypatch.setattr(server, "_emit", lambda *args: events.append(args))
+    agent.route_change_callback()
+    assert events[-1][:2] == ("session.info", "sid")
+    assert events[-1][2]["fallback_active"] is True
+    agent.model, agent.provider, agent._pre_agent_fallback = "primary", "openai-codex", False
+    agent.route_change_callback()
+    assert events[-1][2]["fallback_active"] is False
+    assert events[-1][2]["provider"] == "openai-codex"
+
+
 def test_fallback_build_survives_model_string_shorthand(monkeypatch, tmp_path):
     """``model: <id>`` (the string shorthand every other reader accepts) must not crash the fallback
     build while it names the primary in the notice."""

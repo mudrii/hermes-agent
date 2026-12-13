@@ -115,6 +115,24 @@ const baseProps = {
 }
 
 describe('StatusRule model label', () => {
+  it('distinguishes providers of the same model and clears the fallback badge on recovery', () => {
+    const route = { ...baseProps, model: 'shared', busy: true }
+    const backup = textContent(StatusRule({ ...route, provider: 'backup', fallbackActive: true }))
+    const restored = textContent(StatusRule({ ...route, provider: 'primary', fallbackActive: false }))
+
+    expect(backup).toContain('shared via backup')
+    expect(backup).toContain('FALLBACK')
+    expect(restored).toContain('shared via primary')
+    expect(restored).not.toContain('FALLBACK')
+  })
+
+  it('keeps the provider, fallback indicator and token count when the full label is too wide', () => {
+    const text = textContent(StatusRule({ ...baseProps, cols: 40, provider: 'backup', fallbackActive: true }))
+
+    expect(text).toContain('[FB] backup/opus 4.8')
+    expect(text).toContain('50k tok')
+  })
+
   it('shows a clamped effort as what the route sends, never as a distinct level (#61634)', () => {
     const clamped = textContent(
       StatusRule({ ...baseProps, modelReasoningEffort: 'ultra', modelReasoningEffortWire: 'max' })
