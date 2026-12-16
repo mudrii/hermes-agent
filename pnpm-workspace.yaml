@@ -36,6 +36,7 @@ minimumReleaseAge: 20160
 # minimumReleaseAgeExcludePrune stays off: it would run on every install and rewrite this tracked
 # file on users' machines.
 minimumReleaseAgeExclude:
+  - minimatch@11.0.10  # Fixes GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w in build-time consumers.
   - electron@44.10.2  # CVE-2026-111497 (Node2Shell, CISA KEV): 44.9.3 bundles vulnerable Node 24.22.0; 44.10.2 bundles 24.22.2
   - pele@1.13.0  # the desktop diagram swap was parity-checked on it (math labels need 1.8.0+)
   - cross-spawn@7.1.2  # GHSA-ghv9-86vm-4v8m (critical) + GHSA-m6qr-m48x-3xhh fixed in 7.1.0, GHSA-w3gc-668g-rf8f in 7.1.1; 7.1.2 fixes 7.1.0's Windows batch-file regression
@@ -44,6 +45,8 @@ minimumReleaseAgeExclude:
   - '@nous-research/ui@0.19.2'  # 0.19.1 without the licensed font files (Collapse, Rules, Mondwest, Neuebit); same code
 
 overrides:
+  'app-builder-lib@27.0.0-alpha.6>@electron/asar': 4.3.2
+  minimatch@^11: 11.0.10
   '@electron/osx-sign>isbinaryfile': 5.0.7
   lodash: 4.18.1
   protobufjs: '^8.7.1'
